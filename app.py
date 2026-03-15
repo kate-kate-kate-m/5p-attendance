@@ -113,6 +113,8 @@ def update_sheet(team_name, present_players, rosters, sheet):
         date_col = header_row.index(today) + 1
     else:
         date_col = len(header_row) + 1
+        if date_col > worksheet.col_count:
+            worksheet.add_cols(date_col - worksheet.col_count)
         worksheet.update_cell(1, date_col, today)
 
     roster = rosters[team_name]
