@@ -27,13 +27,15 @@ anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
 
 def get_rosters(sheet):
-    """Return dict of {team_name: [player names]} from all tabs."""
+    """Return dict of {team_name: [player names]} from all tabs.
+    Sheet structure: row 1 = headers (col A empty, then player names), col A = dates."""
     rosters = {}
     for worksheet in sheet.worksheets():
         values = worksheet.get_all_values()
-        if len(values) < 2:
+        if not values or not values[0]:
             continue
-        players = [row[0].strip() for row in values[1:] if row and row[0].strip()]
+        # Player names are in row 1, starting from column B (index 1)
+        players = [name.strip() for name in values[0][1:] if name.strip()]
         rosters[worksheet.title] = players
     return rosters
 
@@ -96,7 +98,8 @@ Use exact player names from the roster list above. If the photo is unclear, set 
 
 
 def update_sheet(team_name, present_players, rosters, sheet):
-    """Write Y/N for today's date into the correct team tab."""
+    """Write Y/N into the correct team tab.
+    Sheet structure: row 1 = player names (cols), col A = dates (rows)."""
     try:
         worksheet = sheet.worksheet(team_name)
     except gspread.WorksheetNotFound:
@@ -106,23 +109,25 @@ def update_sheet(team_name, present_players, rosters, sheet):
     if not all_values:
         return False, "Worksheet is empty."
 
+    # Find today's date row — col A has dates like "Sun 03/15"
+    today = date.today().strftime('%m/%d')  # e.g. "03/15"
+    date_row = None
+    for i, row in enumerate(all_values):
+        if row and today in row[0]:
+            date_row = i + 1  # 1-indexed
+            break
+
+    if date_row is None:
+        return False, f"No row found for today ({today}). Is today a scheduled practice?"
+
+    # Player names are in row 1, starting at column B
     header_row = all_values[0]
-    today = date.today().strftime('%m/%d/%Y')
-
-    if today in header_row:
-        date_col = header_row.index(today) + 1
-    else:
-        date_col = len(header_row) + 1
-        if date_col > worksheet.col_count:
-            worksheet.add_cols(date_col - worksheet.col_count)
-        worksheet.update_cell(1, date_col, today)
-
-    roster = rosters[team_name]
     present_lower = [p.lower() for p in present_players]
+    roster = rosters[team_name]
 
-    for i, player in enumerate(roster):
-        row = i + 2
-        worksheet.update_cell(row, date_col, 'Y' if player.lower() in present_lower else 'N')
+    for j, player in enumerate(roster):
+        col = j + 2  # column B onward (1-indexed)
+        worksheet.update_cell(date_row, col, 'Y' if player.lower() in present_lower else 'N')
 
     present_count = sum(1 for p in roster if p.lower() in present_lower)
     absent_count = len(roster) - present_count
