@@ -1,0 +1,8 @@
+flask
+twilio
+anthropic
+gspread
+google-auth
+requests
+python-dotenv
+gunicorn
